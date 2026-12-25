@@ -139,6 +139,19 @@ void main() async {
     await subscription2.cancel();
   });
 
+  test('isolate can exit after canceling a subscription', () async {
+    final exitPort = ReceivePort();
+    addTearDown(exitPort.close);
+    final isolate = await Isolate.spawn(
+      _listenAndCancel,
+      null,
+      onExit: exitPort.sendPort,
+    );
+    addTearDown(isolate.kill);
+
+    await exitPort.first.timeout(const Duration(seconds: 5));
+  });
+
   test('transform runs once per event across listeners', () async {
     final receivePort = ReceivePort();
     final connection = IsolateConnection(
@@ -175,4 +188,19 @@ void main() async {
     ]);
     expect(calls, 1);
   });
+}
+
+Future<void> _listenAndCancel(void _) async {
+  final receivePort = ReceivePort();
+  final connection = IsolateConnection(
+    send: receivePort.sendPort,
+    receive: receivePort.asBroadcastStream(),
+    close: receivePort.close,
+  );
+
+  final stream =
+      IsolateEventChannel('test', connection).receiveBroadcastStream();
+  await stream.listen((event) {}).cancel();
+
+  connection.close();
 }

@@ -29,21 +29,21 @@ class IsolateEventChannel {
     dynamic arguments,
     dynamic Function(dynamic event)? transform,
   ]) {
-    final receivePort = ReceivePort();
-    final receive = receivePort.asBroadcastStream();
-
     late final StreamController controller;
+    ReceivePort? receivePort;
     StreamSubscription? subscription;
 
     controller = StreamController<dynamic>.broadcast(
       onListen: () {
-        _connection.invoke(name, 'listen', arguments, receivePort.sendPort);
+        // An open port keeps the isolate alive, so only open it while listening
+        final port = receivePort = ReceivePort();
+        _connection.invoke(name, 'listen', arguments, port.sendPort);
 
-        subscription = receive.mapResults.listen((event) {
+        subscription = port.mapResults.listen((event) {
           if (event == _endOfStream) {
             controller.close();
             subscription?.cancel();
-            receivePort.close();
+            port.close();
             return;
           }
 
@@ -63,6 +63,7 @@ class IsolateEventChannel {
       onCancel: () {
         _connection.invoke(name, 'cancel', arguments);
         subscription?.cancel();
+        receivePort?.close();
       },
     );
     return controller.stream;
