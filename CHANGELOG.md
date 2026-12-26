@@ -1,3 +1,7 @@
+## 0.6.4
+
+- Closes the `ReceivePort` when an `IsolateEventChannel` subscription is canceled
+
 ## 0.6.3
 
 - Adds optional `transform` callback to `IsolateEventChannel.receiveBroadcastStream`
