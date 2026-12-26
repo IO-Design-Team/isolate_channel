@@ -139,6 +139,52 @@ void main() async {
     await subscription2.cancel();
   });
 
+  test('isolate can exit after canceling a subscription', () async {
+    final exitPort = ReceivePort();
+    addTearDown(exitPort.close);
+    final isolate = await Isolate.spawn(
+      _listenAndCancel,
+      null,
+      onExit: exitPort.sendPort,
+    );
+    addTearDown(isolate.kill);
+
+    await exitPort.first.timeout(const Duration(seconds: 5));
+  });
+
+  test('resubscribing receives new events and ignores stale events', () async {
+    final receivePort = ReceivePort();
+    final connection = IsolateConnection(
+      send: receivePort.sendPort,
+      receive: receivePort.asBroadcastStream(),
+      close: receivePort.close,
+    );
+    addTearDown(connection.close);
+
+    final channel = IsolateEventChannel('test', connection);
+    final sinks = <Completer<IsolateEventSink>>[Completer(), Completer()];
+    var listenCount = 0;
+    channel.setStreamHandler(
+      IsolateStreamHandler.inline(
+        onListen: (_, sink) => sinks[listenCount++].complete(sink),
+      ),
+    );
+
+    final stream = channel.receiveBroadcastStream();
+
+    final firstSub = stream.listen((_) {});
+    final firstSink = await sinks[0].future;
+    await firstSub.cancel();
+
+    final events = stream.toList();
+    final secondSink = await sinks[1].future;
+    firstSink.success('stale');
+    secondSink.success('fresh');
+    secondSink.endOfStream();
+
+    expect(await events, ['fresh']);
+  });
+
   test('transform runs once per event across listeners', () async {
     final receivePort = ReceivePort();
     final connection = IsolateConnection(
@@ -175,4 +221,19 @@ void main() async {
     ]);
     expect(calls, 1);
   });
+}
+
+Future<void> _listenAndCancel(void _) async {
+  final receivePort = ReceivePort();
+  final connection = IsolateConnection(
+    send: receivePort.sendPort,
+    receive: receivePort.asBroadcastStream(),
+    close: receivePort.close,
+  );
+
+  final stream =
+      IsolateEventChannel('test', connection).receiveBroadcastStream();
+  await stream.listen((event) {}).cancel();
+
+  connection.close();
 }
