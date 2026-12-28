@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:isolate_channel/src/model/internal/method_invocation.dart';
+import 'package:isolate_channel/src/model/isolate_exception.dart';
 import 'package:meta/meta.dart';
 
 /// A connection between isolates
@@ -77,14 +78,39 @@ class IsolateConnection {
     }
   }
 
-  Future<void> _invokeWithResponse(
+  /// Send a method invocation and wait for a response
+  @internal
+  Future<Object?> invokeWithResponse(
     String channel,
     String method,
     dynamic arguments,
-  ) {
+  ) async {
+    IsolateException exitedException() => IsolateException(
+          code: 'isolate_exited',
+          message: 'The isolate exited before responding to $channel#$method',
+        );
+
+    if (_exited) return Future.error(exitedException());
+
     final receivePort = ReceivePort();
-    invoke(channel, method, arguments, receivePort.sendPort);
-    return receivePort.first;
+    _responsePorts.add(receivePort);
+    final Object? result;
+    try {
+      invoke(channel, method, arguments, receivePort.sendPort);
+      result = await receivePort.mapResults.firstWhere(
+        (_) => true,
+        // The port is closed without a response if the isolate exits
+        orElse: exitedException,
+      );
+    } finally {
+      _responsePorts.remove(receivePort);
+      receivePort.close();
+    }
+
+    if (result is IsolateException) {
+      return Future.error(result);
+    }
+    return result;
   }
 
   /// Send a message to indicate this isolate has connected
@@ -92,7 +118,7 @@ class IsolateConnection {
   /// Returns a future that completes when the isolate we are connecting to
   /// responds to indicate a successful connection
   Future<void> isolateConnected(SendPort sendPort) {
-    return _invokeWithResponse(_channel, 'connect', sendPort);
+    return invokeWithResponse(_channel, 'connect', sendPort);
   }
 
   /// Send a message to indicate this isolate has disconnected
@@ -101,22 +127,6 @@ class IsolateConnection {
   void isolateDisconnected(SendPort sendPort) {
     invoke(_channel, 'disconnect', sendPort);
   }
-
-  /// Add a port that waits for a response from the connected isolate
-  ///
-  /// The port is closed if the isolate exits before it is removed
-  @internal
-  void addResponsePort(ReceivePort port) {
-    if (_exited) {
-      port.close();
-    } else {
-      _responsePorts.add(port);
-    }
-  }
-
-  /// Remove a port added with [addResponsePort]
-  @internal
-  void removeResponsePort(ReceivePort port) => _responsePorts.remove(port);
 
   /// Close the ports that wait for a response because the connected isolate has
   /// exited

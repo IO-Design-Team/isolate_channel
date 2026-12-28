@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:isolate';
 
 import 'package:isolate_channel/isolate_channel.dart';
-import 'package:isolate_channel/src/model/internal/method_invocation.dart';
 
 /// A handler for method invocations
 typedef MethodCallHandler = FutureOr<dynamic> Function(IsolateMethodCall call);
@@ -29,27 +27,12 @@ class IsolateMethodChannel {
         ),
       );
     }
-    final receivePort = ReceivePort();
-    final Object? result;
-    try {
-      _connection.addResponsePort(receivePort);
-      _connection.invoke(name, method, arguments, receivePort.sendPort);
-      result = await receivePort.mapResults.firstWhere(
-        (_) => true,
-        // The port is closed without a response if the isolate exits
-        orElse: () => IsolateException(
-          code: 'isolate_exited',
-          message: 'The isolate exited before responding to $name#$method',
-        ),
-      );
-    } finally {
-      _connection.removeResponsePort(receivePort);
-      receivePort.close();
-    }
-
-    if (result is IsolateException) {
-      return Future.error(result);
-    } else if (result is T) {
+    final result = await _connection.invokeWithResponse(
+      name,
+      method,
+      arguments,
+    );
+    if (result is T) {
       return result;
     } else {
       return Future.error(
