@@ -114,9 +114,7 @@ void main() async {
     );
 
     test('before responding', () async {
-      final exited = Completer<void>();
-      final connection =
-          await spawnIsolate(exitingEntryPoint, onExit: exited.complete);
+      final connection = await spawnIsolate(exitingEntryPoint);
       final channel = IsolateMethodChannel('test', connection);
 
       final pending = channel.invokeMethod('never_responds');
@@ -126,7 +124,6 @@ void main() async {
         expectLater(exit, throwsIsolateExited),
       ]);
 
-      await exited.future;
       await expectLater(channel.invokeMethod('exit'), throwsIsolateExited);
     });
 
