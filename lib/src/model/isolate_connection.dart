@@ -5,7 +5,6 @@ import 'package:isolate_channel/src/model/internal/method_invocation.dart';
 import 'package:meta/meta.dart';
 
 /// A connection between isolates
-@immutable
 class IsolateConnection {
   static const _channel = '_isolate_channel.IsolateConnection';
 
@@ -19,7 +18,7 @@ class IsolateConnection {
 
   /// Ports of the method calls that are waiting for a response
   final _responsePorts = <ReceivePort>{};
-  final _exited = Completer<void>();
+  var _exited = false;
   final void Function() _close;
   late final StreamSubscription _receiveSubscription;
   late final StreamSubscription _controlSubscription;
@@ -108,7 +107,7 @@ class IsolateConnection {
   /// The port is closed if the isolate exits before it is removed
   @internal
   void addResponsePort(ReceivePort port) {
-    if (_exited.isCompleted) {
+    if (_exited) {
       port.close();
     } else {
       _responsePorts.add(port);
@@ -123,7 +122,7 @@ class IsolateConnection {
   /// exited
   @internal
   void isolateExited() {
-    if (!_exited.isCompleted) _exited.complete();
+    _exited = true;
     // Closing a port completes the call, which removes the port from the set
     for (final port in _responsePorts.toList()) {
       port.close();
