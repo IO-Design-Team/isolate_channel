@@ -15,7 +15,8 @@ class IsolateMethodChannel {
   /// Constructor
   IsolateMethodChannel(this.name, this._connection);
 
-  Future<T> _invokeMethod<T>(String method, {dynamic arguments}) async {
+  /// Invoke a method on the target isolate
+  Future<T> invokeMethod<T>(String method, [dynamic arguments]) async {
     if (_connection.connections > 1) {
       // Methods invocations cannot be sent to multiple isolates because only
       // one would be able to respond
@@ -43,11 +44,6 @@ class IsolateMethodChannel {
         ),
       );
     }
-  }
-
-  /// Invoke a method on the target isolate
-  Future<T> invokeMethod<T>(String method, [dynamic arguments]) {
-    return _invokeMethod<T>(method, arguments: arguments);
   }
 
   /// Invoke a method on the target isolate and return a list

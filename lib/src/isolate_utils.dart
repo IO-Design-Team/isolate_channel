@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:isolate';
 
 import 'package:isolate_channel/isolate_channel.dart';
@@ -150,19 +149,17 @@ Future<IsolateConnection> connectToIsolate(
 
   final receive = receivePort.asBroadcastStream();
   late final IsolateConnection connection;
-  late final StreamSubscription controlSubscription;
 
   void close() {
     connection.isolateDisconnected(receivePort.sendPort);
     receivePort.close();
     controlPort.close();
-    controlSubscription.cancel();
   }
 
   connection = IsolateConnection(send: send, receive: receive, close: close);
 
   await connection.isolateConnected(receivePort.sendPort);
-  controlSubscription = _listenToControlPort(
+  _listenToControlPort(
     controlPort: controlPort,
     connection: connection,
     onExit: onExit,
@@ -172,20 +169,18 @@ Future<IsolateConnection> connectToIsolate(
   return connection;
 }
 
-StreamSubscription _listenToControlPort({
+void _listenToControlPort({
   required ReceivePort controlPort,
   required IsolateConnection connection,
   void Function()? onExit,
   void Function(String error, StackTrace stackTrace)? onError,
 }) {
-  late final StreamSubscription subscription;
-  subscription = controlPort.listen((message) {
+  controlPort.listen((message) {
     if (message == null) {
       // This is an exit message
       controlPort.close();
       connection.close();
       connection.isolateExited();
-      subscription.cancel();
       onExit?.call();
     } else {
       // This is an error message
@@ -195,6 +190,4 @@ StreamSubscription _listenToControlPort({
 
   connection.addOnExitListener(controlPort.sendPort);
   connection.addErrorListener(controlPort.sendPort);
-
-  return subscription;
 }
