@@ -85,32 +85,27 @@ class IsolateConnection {
     String method,
     dynamic arguments,
   ) async {
-    IsolateException exitedException() => IsolateException(
-          code: 'isolate_exited',
-          message: 'The isolate exited before responding to $channel#$method',
-        );
-
-    if (_exited) return Future.error(exitedException());
-
-    final receivePort = ReceivePort();
-    _responsePorts.add(receivePort);
-    final Object? result;
-    try {
-      invoke(channel, method, arguments, receivePort.sendPort);
-      result = await receivePort.mapResults.firstWhere(
-        (_) => true,
+    if (!_exited) {
+      final receivePort = ReceivePort();
+      _responsePorts.add(receivePort);
+      try {
+        invoke(channel, method, arguments, receivePort.sendPort);
+        final result = await receivePort.mapResults.first;
+        return result is IsolateException ? Future.error(result) : result;
+      } on StateError {
         // The port is closed without a response if the isolate exits
-        orElse: exitedException,
-      );
-    } finally {
-      _responsePorts.remove(receivePort);
-      receivePort.close();
+      } finally {
+        _responsePorts.remove(receivePort);
+        receivePort.close();
+      }
     }
 
-    if (result is IsolateException) {
-      return Future.error(result);
-    }
-    return result;
+    return Future.error(
+      IsolateException(
+        code: 'isolate_exited',
+        message: 'The isolate exited before responding to $channel#$method',
+      ),
+    );
   }
 
   /// Send a message to indicate this isolate has connected
