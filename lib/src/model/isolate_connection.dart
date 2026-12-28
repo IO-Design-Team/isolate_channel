@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:isolate_channel/src/model/internal/method_invocation.dart';
+import 'package:isolate_channel/src/model/isolate_exception.dart';
 import 'package:meta/meta.dart';
 
 /// A connection between isolates
-@immutable
 class IsolateConnection {
   static const _channel = '_isolate_channel.IsolateConnection';
 
@@ -16,6 +16,10 @@ class IsolateConnection {
 
   /// Method invocations from other isolates by channel
   final _channels = <String, StreamController<MethodInvocation>>{};
+
+  /// Ports of the method calls that are waiting for a response
+  final _responsePorts = <ReceivePort>{};
+  var _exited = false;
   final void Function() _close;
   late final StreamSubscription _receiveSubscription;
   late final StreamSubscription _controlSubscription;
@@ -74,14 +78,32 @@ class IsolateConnection {
     }
   }
 
-  Future<void> _invokeWithResponse(
+  /// Send a method invocation and wait for a response
+  @internal
+  Future<Object?> invokeWithResponse(
     String channel,
     String method,
     dynamic arguments,
-  ) {
+  ) async {
+    late final exitedException = IsolateException(
+      code: 'isolate_exited',
+      message: 'The isolate exited before responding to $channel#$method',
+    );
+    if (_exited) return Future.error(exitedException);
+
     final receivePort = ReceivePort();
-    invoke(channel, method, arguments, receivePort.sendPort);
-    return receivePort.first;
+    _responsePorts.add(receivePort);
+    try {
+      invoke(channel, method, arguments, receivePort.sendPort);
+      final result = await receivePort.mapResults.first;
+      return result is IsolateException ? Future.error(result) : result;
+    } on StateError {
+      // The port is closed without a response if the isolate exits
+      return Future.error(exitedException);
+    } finally {
+      _responsePorts.remove(receivePort);
+      receivePort.close();
+    }
   }
 
   /// Send a message to indicate this isolate has connected
@@ -89,7 +111,7 @@ class IsolateConnection {
   /// Returns a future that completes when the isolate we are connecting to
   /// responds to indicate a successful connection
   Future<void> isolateConnected(SendPort sendPort) {
-    return _invokeWithResponse(_channel, 'connect', sendPort);
+    return invokeWithResponse(_channel, 'connect', sendPort);
   }
 
   /// Send a message to indicate this isolate has disconnected
@@ -97,6 +119,18 @@ class IsolateConnection {
   /// Does not return a future because there could be many isolates connected
   void isolateDisconnected(SendPort sendPort) {
     invoke(_channel, 'disconnect', sendPort);
+  }
+
+  /// Close the ports that wait for a response because the connected isolate has
+  /// exited
+  @internal
+  void isolateExited() {
+    _exited = true;
+    // Copy to avoid ConcurrentModificationError: port.close() synchronously
+    // removes the port from _responsePorts
+    for (final port in _responsePorts.toList()) {
+      port.close();
+    }
   }
 
   /// Add an on exit listener

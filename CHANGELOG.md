@@ -1,3 +1,7 @@
+## 0.6.5
+
+- Fails pending `IsolateMethodChannel` calls with `isolate_exited` when the target isolate exits (by [@hasntezcan](https://github.com/hasntezcan) in [#4](https://github.com/IO-Design-Team/isolate_channel/pull/4))
+
 ## 0.6.4
 
 - Closes the `ReceivePort` when an `IsolateEventChannel` subscription is canceled

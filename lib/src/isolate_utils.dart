@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:isolate';
 
 import 'package:isolate_channel/isolate_channel.dart';
@@ -43,31 +42,21 @@ Future<IsolateConnection> spawnIsolateConnection({
   final receive = receivePort.asBroadcastStream();
   final send = await receive.first as SendPort;
   onConnect?.call(send);
-  void close() {
-    receivePort.close();
-    isolate.kill();
-  }
-
-  final connection =
-      IsolateConnection(send: send, receive: receive, close: close);
-
-  late final StreamSubscription controlSubscription;
-  controlSubscription = controlPort.listen((message) {
-    if (message == null) {
-      // This is an exit message
+  final connection = IsolateConnection(
+    send: send,
+    receive: receive,
+    close: () {
       receivePort.close();
-      controlPort.close();
-      connection.close();
-      controlSubscription.cancel();
-      onExit?.call();
-    } else {
-      // This is an error message
-      onError?.call(message[0], StackTrace.fromString(message[1]));
-    }
-  });
+      isolate.kill();
+    },
+  );
 
-  connection.addOnExitListener(controlPort.sendPort);
-  connection.addErrorListener(controlPort.sendPort);
+  _listenToControlPort(
+    controlPort: controlPort,
+    connection: connection,
+    onExit: onExit,
+    onError: onError,
+  );
 
   return connection;
 }
@@ -161,14 +150,37 @@ Future<IsolateConnection> connectToIsolate(
   final receive = receivePort.asBroadcastStream();
   late final IsolateConnection connection;
 
-  late final StreamSubscription controlSubscription;
-  controlSubscription = controlPort.listen((message) {
+  void close() {
+    connection.isolateDisconnected(receivePort.sendPort);
+    receivePort.close();
+    controlPort.close();
+  }
+
+  connection = IsolateConnection(send: send, receive: receive, close: close);
+
+  await connection.isolateConnected(receivePort.sendPort);
+  _listenToControlPort(
+    controlPort: controlPort,
+    connection: connection,
+    onExit: onExit,
+    onError: onError,
+  );
+
+  return connection;
+}
+
+void _listenToControlPort({
+  required ReceivePort controlPort,
+  required IsolateConnection connection,
+  void Function()? onExit,
+  void Function(String error, StackTrace stackTrace)? onError,
+}) {
+  controlPort.listen((message) {
     if (message == null) {
       // This is an exit message
-      receivePort.close();
       controlPort.close();
       connection.close();
-      controlSubscription.cancel();
+      connection.isolateExited();
       onExit?.call();
     } else {
       // This is an error message
@@ -176,18 +188,6 @@ Future<IsolateConnection> connectToIsolate(
     }
   });
 
-  void close() {
-    connection.isolateDisconnected(receivePort.sendPort);
-    receivePort.close();
-    controlPort.close();
-    controlSubscription.cancel();
-  }
-
-  connection = IsolateConnection(send: send, receive: receive, close: close);
-
-  await connection.isolateConnected(receivePort.sendPort);
   connection.addOnExitListener(controlPort.sendPort);
   connection.addErrorListener(controlPort.sendPort);
-
-  return connection;
 }

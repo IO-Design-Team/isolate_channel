@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:isolate';
+
 import 'package:isolate_channel/isolate_channel.dart';
 import 'package:test/test.dart';
 
@@ -102,5 +105,65 @@ void main() async {
         ),
       );
     });
+  });
+
+  group('isolate exits', () {
+    final throwsIsolateExited = throwsIsolateException(
+      code: 'isolate_exited',
+      message: contains('test#'),
+    );
+
+    test('before responding', () async {
+      final connection = await spawnIsolate(exitingEntryPoint);
+      final channel = IsolateMethodChannel('test', connection);
+
+      final pending = channel.invokeMethod('never_responds');
+      final exit = channel.invokeMethod('exit');
+      await Future.wait([
+        expectLater(pending, throwsIsolateExited),
+        expectLater(exit, throwsIsolateExited),
+      ]);
+
+      await expectLater(channel.invokeMethod('exit'), throwsIsolateExited);
+    });
+
+    test('because the connection is closed', () async {
+      final connection = await spawnIsolate(exitingEntryPoint);
+      final channel = IsolateMethodChannel('test', connection);
+
+      final pending = channel.invokeMethod('never_responds');
+      connection.close();
+      await expectLater(pending, throwsIsolateExited);
+    });
+
+    test('after another isolate connected to it', () async {
+      late final SendPort send;
+      await spawnIsolate(exitingEntryPoint, onConnect: (port) => send = port);
+      final connection = await connectToIsolate(send);
+      final channel = IsolateMethodChannel('test', connection);
+
+      await expectLater(channel.invokeMethod('exit'), throwsIsolateExited);
+    });
+  });
+
+  test('response after closing a connection to a running isolate', () async {
+    late final SendPort send;
+    final spawned =
+        await spawnIsolate(isolateEntryPoint, onConnect: (port) => send = port);
+    addTearDown(spawned.close);
+    final connection = await connectToIsolate(send);
+    final channel = IsolateMethodChannel('test', connection);
+
+    final result = channel.invokeMethod('invokeMethod', 'Hello');
+    connection.close();
+    expect(await result, 'Hello');
+  });
+}
+
+void exitingEntryPoint(SendPort? send) {
+  final channel = IsolateMethodChannel('test', setupIsolate(send));
+  channel.setMethodCallHandler((call) {
+    if (call.method == 'exit') Isolate.exit();
+    return Completer<void>().future;
   });
 }

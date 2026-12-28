@@ -3,6 +3,7 @@
 // Do not manually edit this file.
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+
 import 'dart:async' as _i4;
 import 'dart:isolate' as _i3;
 
@@ -69,6 +70,25 @@ class MockIsolateConnection extends _i1.Mock implements _i2.IsolateConnection {
       ) as _i4.Stream<_i5.MethodInvocation>);
 
   @override
+  _i4.Future<Object?> invokeWithResponse(
+    String? channel,
+    String? method,
+    dynamic arguments,
+  ) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #invokeWithResponse,
+          [
+            channel,
+            method,
+            arguments,
+          ],
+        ),
+        returnValue: _i4.Future<Object?>.value(),
+        returnValueForMissingStub: _i4.Future<Object?>.value(),
+      ) as _i4.Future<Object?>);
+
+  @override
   _i4.Future<void> isolateConnected(_i3.SendPort? sendPort) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -83,6 +103,33 @@ class MockIsolateConnection extends _i1.Mock implements _i2.IsolateConnection {
   void isolateDisconnected(_i3.SendPort? sendPort) => super.noSuchMethod(
         Invocation.method(
           #isolateDisconnected,
+          [sendPort],
+        ),
+        returnValueForMissingStub: null,
+      );
+
+  @override
+  void isolateExited() => super.noSuchMethod(
+        Invocation.method(
+          #isolateExited,
+          [],
+        ),
+        returnValueForMissingStub: null,
+      );
+
+  @override
+  void addOnExitListener(_i3.SendPort? sendPort) => super.noSuchMethod(
+        Invocation.method(
+          #addOnExitListener,
+          [sendPort],
+        ),
+        returnValueForMissingStub: null,
+      );
+
+  @override
+  void addErrorListener(_i3.SendPort? sendPort) => super.noSuchMethod(
+        Invocation.method(
+          #addErrorListener,
           [sendPort],
         ),
         returnValueForMissingStub: null,

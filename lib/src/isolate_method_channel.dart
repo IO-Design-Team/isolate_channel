@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:isolate';
 
 import 'package:isolate_channel/isolate_channel.dart';
-import 'package:isolate_channel/src/model/internal/method_invocation.dart';
 
 /// A handler for method invocations
 typedef MethodCallHandler = FutureOr<dynamic> Function(IsolateMethodCall call);
@@ -17,7 +15,8 @@ class IsolateMethodChannel {
   /// Constructor
   IsolateMethodChannel(this.name, this._connection);
 
-  Future<T> _invokeMethod<T>(String method, {dynamic arguments}) async {
+  /// Invoke a method on the target isolate
+  Future<T> invokeMethod<T>(String method, [dynamic arguments]) async {
     if (_connection.connections > 1) {
       // Methods invocations cannot be sent to multiple isolates because only
       // one would be able to respond
@@ -29,14 +28,12 @@ class IsolateMethodChannel {
         ),
       );
     }
-    final receivePort = ReceivePort();
-    _connection.invoke(name, method, arguments, receivePort.sendPort);
-    final result = await receivePort.mapResults.first;
-
-    receivePort.close();
-    if (result is IsolateException) {
-      return Future.error(result);
-    } else if (result is T) {
+    final result = await _connection.invokeWithResponse(
+      name,
+      method,
+      arguments,
+    );
+    if (result is T) {
       return result;
     } else {
       return Future.error(
@@ -47,11 +44,6 @@ class IsolateMethodChannel {
         ),
       );
     }
-  }
-
-  /// Invoke a method on the target isolate
-  Future<T> invokeMethod<T>(String method, [dynamic arguments]) {
-    return _invokeMethod<T>(method, arguments: arguments);
   }
 
   /// Invoke a method on the target isolate and return a list
