@@ -121,8 +121,10 @@ void main() async {
 
       final pending = channel.invokeMethod('never_responds');
       final exit = channel.invokeMethod('exit');
-      await expectLater(pending, throwsIsolateExited);
-      await expectLater(exit, throwsIsolateExited);
+      await Future.wait([
+        expectLater(pending, throwsIsolateExited),
+        expectLater(exit, throwsIsolateExited),
+      ]);
 
       await exited.future;
       await expectLater(channel.invokeMethod('exit'), throwsIsolateExited);
