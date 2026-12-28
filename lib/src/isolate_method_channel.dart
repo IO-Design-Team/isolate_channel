@@ -30,10 +30,23 @@ class IsolateMethodChannel {
       );
     }
     final receivePort = ReceivePort();
-    _connection.invoke(name, method, arguments, receivePort.sendPort);
-    final result = await receivePort.mapResults.first;
+    final Object? result;
+    try {
+      _connection.addResponsePort(receivePort);
+      _connection.invoke(name, method, arguments, receivePort.sendPort);
+      result = await receivePort.mapResults.firstWhere(
+        (_) => true,
+        // The port is closed without a response if the isolate exits
+        orElse: () => IsolateException(
+          code: 'isolate_exited',
+          message: 'The isolate exited before responding to $name#$method',
+        ),
+      );
+    } finally {
+      _connection.removeResponsePort(receivePort);
+      receivePort.close();
+    }
 
-    receivePort.close();
     if (result is IsolateException) {
       return Future.error(result);
     } else if (result is T) {

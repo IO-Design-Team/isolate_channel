@@ -58,6 +58,7 @@ Future<IsolateConnection> spawnIsolateConnection({
       receivePort.close();
       controlPort.close();
       connection.close();
+      connection.isolateExited();
       controlSubscription.cancel();
       onExit?.call();
     } else {
@@ -168,6 +169,7 @@ Future<IsolateConnection> connectToIsolate(
       receivePort.close();
       controlPort.close();
       connection.close();
+      connection.isolateExited();
       controlSubscription.cancel();
       onExit?.call();
     } else {

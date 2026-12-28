@@ -16,6 +16,10 @@ class IsolateConnection {
 
   /// Method invocations from other isolates by channel
   final _channels = <String, StreamController<MethodInvocation>>{};
+
+  /// Ports of the method calls that are waiting for a response
+  final _responsePorts = <ReceivePort>{};
+  final _exited = Completer<void>();
   final void Function() _close;
   late final StreamSubscription _receiveSubscription;
   late final StreamSubscription _controlSubscription;
@@ -97,6 +101,33 @@ class IsolateConnection {
   /// Does not return a future because there could be many isolates connected
   void isolateDisconnected(SendPort sendPort) {
     invoke(_channel, 'disconnect', sendPort);
+  }
+
+  /// Add a port that waits for a response from the connected isolate
+  ///
+  /// The port is closed if the isolate exits before it is removed
+  @internal
+  void addResponsePort(ReceivePort port) {
+    if (_exited.isCompleted) {
+      port.close();
+    } else {
+      _responsePorts.add(port);
+    }
+  }
+
+  /// Remove a port added with [addResponsePort]
+  @internal
+  void removeResponsePort(ReceivePort port) => _responsePorts.remove(port);
+
+  /// Close the ports that wait for a response because the connected isolate has
+  /// exited
+  @internal
+  void isolateExited() {
+    if (!_exited.isCompleted) _exited.complete();
+    // Closing a port completes the call, which removes the port from the set
+    for (final port in _responsePorts.toList()) {
+      port.close();
+    }
   }
 
   /// Add an on exit listener
