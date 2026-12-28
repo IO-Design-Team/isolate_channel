@@ -126,7 +126,8 @@ class IsolateConnection {
   @internal
   void isolateExited() {
     _exited = true;
-    // Closing a port completes the call, which removes the port from the set
+    // Copy to avoid ConcurrentModificationError: port.close() synchronously
+    // removes the port from _responsePorts
     for (final port in _responsePorts.toList()) {
       port.close();
     }
